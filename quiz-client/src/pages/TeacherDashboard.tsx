@@ -1,11 +1,23 @@
 import { useState } from "react";
 import { useQuiz } from "../context/QuizContext";
 
-const TeacherDashboard = () => {
-  const { quizzes, addQuiz, addQuestion, attempts, getQuizTitle } = useQuiz();
+type View = "create" | "manage" | "scores";
 
+const TeacherDashboard = () => {
+  const {
+    quizzes,
+    addQuiz,
+    addQuestion,
+    attempts,
+    getQuizTitle,
+    deleteQuiz,
+    updateQuizTitle,
+    updateQuestion,
+    deleteQuestion,
+  } = useQuiz();
+
+  const [view, setView] = useState<View>("create");
   const [title, setTitle] = useState("");
-  const [showForm, setShowForm] = useState(false);
   const [selectedQuizId, setSelectedQuizId] = useState<number | null>(null);
 
   const [questionText, setQuestionText] = useState("");
@@ -22,7 +34,6 @@ const TeacherDashboard = () => {
     });
 
     setTitle("");
-    setShowForm(false);
   };
 
   const handleOptionChange = (index: number, value: string) => {
@@ -35,11 +46,17 @@ const TeacherDashboard = () => {
     <div>
       <h1>Teacher Dashboard</h1>
 
-      {/* CREATE QUIZ */}
-      <button onClick={() => setShowForm(true)}>Create Quiz</button>
+      {/* NAV */}
+      <div>
+        <button onClick={() => setView("create")}>Create Quiz</button>
+        <button onClick={() => setView("manage")}>Existing Quizzes</button>
+        <button onClick={() => setView("scores")}>Student Scores</button>
+      </div>
 
-      {showForm && (
+      {/* CREATE */}
+      {view === "create" && (
         <div>
+          <h2>Create Quiz</h2>
           <input
             placeholder="Quiz Title"
             value={title}
@@ -49,106 +66,151 @@ const TeacherDashboard = () => {
         </div>
       )}
 
-      <hr />
+      {/* MANAGE */}
+      {view === "manage" && (
+        <div>
+          <h2>Existing Quizzes</h2>
 
-      {/* QUIZZES */}
-      <h2>Quizzes</h2>
+          {quizzes.map((q) => (
+            <div key={q.id} style={{ border: "1px solid #ccc", marginBottom: "15px", padding: "10px" }}>
+              <input
+                value={q.title}
+                onChange={(e) => updateQuizTitle(q.id, e.target.value)}
+              />
 
-      {quizzes.map((q) => {
-        const total = q.questions.length;
+              <div>
+                <button onClick={() => setSelectedQuizId(q.id)}>
+                  Edit
+                </button>
 
-        return (
-          <div key={q.id} style={{ marginBottom: "20px" }}>
-            <h3>
-              {q.title} ({total} questions)
-            </h3>
-
-            <button onClick={() => setSelectedQuizId(q.id)}>
-              Add Question
-            </button>
-
-            {selectedQuizId === q.id && (
-              <div style={{ marginTop: "10px" }}>
-                <input
-                  placeholder="Question"
-                  value={questionText}
-                  onChange={(e) => setQuestionText(e.target.value)}
-                />
-
-                {options.map((opt, i) => (
-                  <div key={i}>
-                    <input
-                      placeholder={`Option ${i + 1}`}
-                      value={opt}
-                      onChange={(e) => handleOptionChange(i, e.target.value)}
-                    />
-
-                    <input
-                      type="radio"
-                      name="correct"
-                      checked={correct === i}
-                      onChange={() => setCorrect(i)}
-                    />
-                    Correct
-                  </div>
-                ))}
-
-                <button
-                  onClick={() => {
-                    if (!questionText || options.some((o) => o === "")) {
-                      alert("Fill all fields");
-                      return;
-                    }
-
-                    addQuestion(q.id, questionText, options, correct);
-
-                    setQuestionText("");
-                    setOptions(["", "", "", ""]);
-                    setCorrect(0);
-                  }}
-                >
-                  Save Question
+                <button onClick={() => deleteQuiz(q.id)}>
+                  Delete
                 </button>
               </div>
-            )}
-          </div>
-        );
-      })}
 
-      <hr />
+              {selectedQuizId === q.id && (
+                <div>
+                  <h4>Questions</h4>
 
-      {/* STUDENT RESULTS */}
-      <h2>Student Results</h2>
+                  {q.questions.map((ques) => (
+                    <div key={ques.id}>
+                      <input
+                        value={ques.question}
+                        onChange={(e) =>
+                          updateQuestion(q.id, ques.id, {
+                            ...ques,
+                            question: e.target.value,
+                          })
+                        }
+                      />
 
-      {attempts.length === 0 && <p>No submissions yet</p>}
+                      {ques.options.map((opt, i) => (
+                        <div key={i}>
+                          <input
+                            value={opt}
+                            onChange={(e) => {
+                              const newOptions = [...ques.options];
+                              newOptions[i] = e.target.value;
 
-      {attempts.map((a, i) => {
-        const quiz = quizzes.find((q) => q.id === a.quizId);
-        const total = quiz?.questions.length ?? 0;
+                              updateQuestion(q.id, ques.id, {
+                                ...ques,
+                                options: newOptions,
+                              });
+                            }}
+                          />
 
-        return (
-          <div
-            key={i}
-            style={{ borderBottom: "1px solid #ccc", padding: "10px 0" }}
-          >
-            <p>
-              <strong>Student ID:</strong> {a.studentId}
-            </p>
+                          <input
+                            type="radio"
+                            checked={ques.correctAnswer === i}
+                            onChange={() =>
+                              updateQuestion(q.id, ques.id, {
+                                ...ques,
+                                correctAnswer: i,
+                              })
+                            }
+                          />
+                          Correct
+                        </div>
+                      ))}
 
-            <p>
-              <strong>Quiz:</strong> {getQuizTitle(a.quizId)}
-            </p>
+                      <button onClick={() => deleteQuestion(q.id, ques.id)}>
+                        Delete Question
+                      </button>
+                    </div>
+                  ))}
 
-            <p>
-              <strong>Score:</strong> {a.score} / {total}
-            </p>
+                  <h4>Add Question</h4>
 
-            <p>
-              <strong>Date:</strong> {a.date}
-            </p>
-          </div>
-        );
-      })}
+                  <input
+                    placeholder="Question"
+                    value={questionText}
+                    onChange={(e) => setQuestionText(e.target.value)}
+                  />
+
+                  {options.map((opt, i) => (
+                    <div key={i}>
+                      <input
+                        placeholder={`Option ${i + 1}`}
+                        value={opt}
+                        onChange={(e) =>
+                          handleOptionChange(i, e.target.value)
+                        }
+                      />
+
+                      <input
+                        type="radio"
+                        checked={correct === i}
+                        onChange={() => setCorrect(i)}
+                      />
+                      Correct
+                    </div>
+                  ))}
+
+                  <button
+                    onClick={() => {
+                      if (!questionText || options.some((o) => o === "")) {
+                        alert("Fill all fields");
+                        return;
+                      }
+
+                      addQuestion(q.id, questionText, options, correct);
+
+                      setQuestionText("");
+                      setOptions(["", "", "", ""]);
+                      setCorrect(0);
+                    }}
+                  >
+                    Add Question
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* SCORES */}
+      {view === "scores" && (
+        <div>
+          <h2>Student Scores</h2>
+
+          {attempts.map((a, i) => {
+            const quiz = quizzes.find((q) => q.id === a.quizId);
+            const total = quiz?.questions.length ?? 0;
+
+            return (
+              <div key={i}>
+                <p>Student ID: {a.studentId}</p>
+                <p>Quiz: {getQuizTitle(a.quizId)}</p>
+                <p>
+                  Score: {a.score} / {total}
+                </p>
+                <p>Date: {a.date}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

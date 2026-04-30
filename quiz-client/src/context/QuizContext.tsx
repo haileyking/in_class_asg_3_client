@@ -33,6 +33,20 @@ interface QuizContextType {
   ) => void;
   submitAttempt: (quizId: number, answers: number[]) => number;
   getQuizTitle: (quizId: number) => string;
+
+  // ✅ NEW
+  deleteQuiz: (quizId: number) => void;
+  updateQuizTitle: (quizId: number, title: string) => void;
+  updateQuestion: (
+    quizId: number,
+    questionId: number,
+    updatedQuestion: {
+      question: string;
+      options: string[];
+      correctAnswer: number;
+    }
+  ) => void;
+  deleteQuestion: (quizId: number, questionId: number) => void;
 }
 
 const QuizContext = createContext<QuizContextType | undefined>(undefined);
@@ -71,31 +85,81 @@ export const QuizProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
-  const submitAttempt = (quizId: number, answers: number[]) => {
-  const quiz = quizzes.find((q) => q.id === quizId);
-  if (!quiz) return 0;
+  const deleteQuiz = (quizId: number) => {
+    setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
+  };
 
-  let score = 0;
+  const updateQuizTitle = (quizId: number, title: string) => {
+    setQuizzes((prev) =>
+      prev.map((q) =>
+        q.id === quizId ? { ...q, title } : q
+      )
+    );
+  };
 
-  quiz.questions.forEach((q, i) => {
-    if (answers[i] === q.correctAnswer) {
-      score++;
+  const updateQuestion = (
+    quizId: number,
+    questionId: number,
+    updatedQuestion: {
+      question: string;
+      options: string[];
+      correctAnswer: number;
     }
-  });
+  ) => {
+    setQuizzes((prev) =>
+      prev.map((q) =>
+        q.id === quizId
+          ? {
+              ...q,
+              questions: q.questions.map((ques) =>
+                ques.id === questionId
+                  ? { ...ques, ...updatedQuestion }
+                  : ques
+              ),
+            }
+          : q
+      )
+    );
+  };
 
-  setAttempts((prev) => [
-    ...prev,
-    {
-      quizId,
-      answers,
-      score,
-      date: new Date().toLocaleString(),
-      studentId: 1,
-    },
-  ]);
+  const deleteQuestion = (quizId: number, questionId: number) => {
+    setQuizzes((prev) =>
+      prev.map((q) =>
+        q.id === quizId
+          ? {
+              ...q,
+              questions: q.questions.filter((ques) => ques.id !== questionId),
+            }
+          : q
+      )
+    );
+  };
 
-  return score;
-};
+  const submitAttempt = (quizId: number, answers: number[]) => {
+    const quiz = quizzes.find((q) => q.id === quizId);
+    if (!quiz) return 0;
+
+    let score = 0;
+
+    quiz.questions.forEach((q, i) => {
+      if (answers[i] === q.correctAnswer) {
+        score++;
+      }
+    });
+
+    setAttempts((prev) => [
+      ...prev,
+      {
+        quizId,
+        answers,
+        score,
+        date: new Date().toLocaleString(),
+        studentId: 1,
+      },
+    ]);
+
+    return score;
+  };
 
   const getQuizTitle = (quizId: number) => {
     return quizzes.find((q) => q.id === quizId)?.title || "Unknown Quiz";
@@ -110,6 +174,10 @@ export const QuizProvider = ({ children }: { children: ReactNode }) => {
         addQuestion,
         submitAttempt,
         getQuizTitle,
+        deleteQuiz,
+        updateQuizTitle,
+        updateQuestion,
+        deleteQuestion,
       }}
     >
       {children}
