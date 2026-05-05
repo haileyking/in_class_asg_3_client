@@ -1,11 +1,16 @@
-import { createContext, useContext, useState, ReactNode, useEffect } from "react";
-
-type Role = "student" | "teacher";
+/* eslint-disable react-refresh/only-export-components */
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  type ReactNode,
+} from "react";
 
 interface User {
   id: number;
   username: string;
-  role: Role;
+  role: "student" | "teacher";
 }
 
 interface AuthContextType {
@@ -17,14 +22,26 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => {
+    try {
+      const stored = localStorage.getItem("user");
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  });
 
   useEffect(() => {
+  try {
     const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-  }, []);
+    if (!storedUser) return;
+
+    const parsed = JSON.parse(storedUser);
+    setUser(parsed);
+  } catch {
+    setUser(null);
+  }
+}, []);
 
   const login = (user: User, token: string) => {
     setUser(user);
@@ -34,7 +51,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = () => {
     setUser(null);
-    localStorage.clear();
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
   };
 
   return (
@@ -46,6 +64,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) throw new Error("AuthContext not found");
+  if (!context) throw new Error("useAuth must be used inside AuthProvider");
   return context;
 };

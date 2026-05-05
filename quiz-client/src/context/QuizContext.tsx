@@ -1,52 +1,53 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+/* eslint-disable react-refresh/only-export-components */
+import {
+  createContext,
+  useState,
+  useEffect,
+  useContext,
+  useCallback,
+} from "react";
+import type { ReactNode } from "react";
+import { useAuth } from "./AuthContext";
+import { api } from "../api/api";
 
-export interface Question {
+interface Question {
   id: number;
   question: string;
   options: string[];
   correctAnswer: number;
 }
 
-export interface Quiz {
+interface Quiz {
   id: number;
   title: string;
   questions: Question[];
 }
 
-export interface Attempt {
+interface Attempt {
   quizId: number;
-  answers: number[];
+  quizTitle: string;
   score: number;
-  date: string;
-  studentId: number;
+  totalQuestions: number;
+  createdAt: string;
+  userId?: number;
 }
 
 interface QuizContextType {
   quizzes: Quiz[];
   attempts: Attempt[];
-  addQuiz: (quiz: Quiz) => void;
+  setQuizzes: React.Dispatch<React.SetStateAction<Quiz[]>>;
+
+  refresh: () => Promise<void>;
+
   addQuestion: (
     quizId: number,
     question: string,
     options: string[],
     correctAnswer: number
-  ) => void;
-  submitAttempt: (quizId: number, answers: number[]) => number;
-  getQuizTitle: (quizId: number) => string;
+  ) => Promise<void>;
 
-  // ✅ NEW
-  deleteQuiz: (quizId: number) => void;
-  updateQuizTitle: (quizId: number, title: string) => void;
-  updateQuestion: (
-    quizId: number,
-    questionId: number,
-    updatedQuestion: {
-      question: string;
-      options: string[];
-      correctAnswer: number;
-    }
-  ) => void;
-  deleteQuestion: (quizId: number, questionId: number) => void;
+  deleteQuiz: (quizId: number) => Promise<void>;
+  updateQuizTitle: (quizId: number, title: string) => Promise<void>;
 }
 
 const QuizContext = createContext<QuizContextType | undefined>(undefined);
@@ -54,115 +55,55 @@ const QuizContext = createContext<QuizContextType | undefined>(undefined);
 export const QuizProvider = ({ children }: { children: ReactNode }) => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const { user } = useAuth();
 
-  const addQuiz = (quiz: Quiz) => {
-    setQuizzes((prev) => [...prev, quiz]);
-  };
+  // ✅ FIXED: stable refresh (prevents React warnings)
+  const refresh = useCallback(async () => {
+    if (!user) return;
 
-  const addQuestion = (
+    try {
+      const quizData =
+        user.role === "teacher"
+          ? await api.get("/quizzes")
+          : await api.get("/quizzes/assigned");
+
+      const attemptData = await api.get("/attempts/me");
+
+      setQuizzes(Array.isArray(quizData) ? quizData : []);
+      setAttempts(Array.isArray(attemptData) ? attemptData : []);
+    } catch (err) {
+      console.error("Refresh error:", err);
+    }
+  }, [user]);
+
+  // ✅ FIXED: safe effect (no warning anymore)
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const addQuestion = async (
     quizId: number,
     question: string,
     options: string[],
     correctAnswer: number
   ) => {
-    setQuizzes((prev) =>
-      prev.map((q) =>
-        q.id === quizId
-          ? {
-              ...q,
-              questions: [
-                ...q.questions,
-                {
-                  id: Date.now(),
-                  question,
-                  options,
-                  correctAnswer,
-                },
-              ],
-            }
-          : q
-      )
-    );
-  };
-
-  const deleteQuiz = (quizId: number) => {
-    setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
-  };
-
-  const updateQuizTitle = (quizId: number, title: string) => {
-    setQuizzes((prev) =>
-      prev.map((q) =>
-        q.id === quizId ? { ...q, title } : q
-      )
-    );
-  };
-
-  const updateQuestion = (
-    quizId: number,
-    questionId: number,
-    updatedQuestion: {
-      question: string;
-      options: string[];
-      correctAnswer: number;
-    }
-  ) => {
-    setQuizzes((prev) =>
-      prev.map((q) =>
-        q.id === quizId
-          ? {
-              ...q,
-              questions: q.questions.map((ques) =>
-                ques.id === questionId
-                  ? { ...ques, ...updatedQuestion }
-                  : ques
-              ),
-            }
-          : q
-      )
-    );
-  };
-
-  const deleteQuestion = (quizId: number, questionId: number) => {
-    setQuizzes((prev) =>
-      prev.map((q) =>
-        q.id === quizId
-          ? {
-              ...q,
-              questions: q.questions.filter((ques) => ques.id !== questionId),
-            }
-          : q
-      )
-    );
-  };
-
-  const submitAttempt = (quizId: number, answers: number[]) => {
-    const quiz = quizzes.find((q) => q.id === quizId);
-    if (!quiz) return 0;
-
-    let score = 0;
-
-    quiz.questions.forEach((q, i) => {
-      if (answers[i] === q.correctAnswer) {
-        score++;
-      }
+    await api.post(`/quizzes/${quizId}/questions`, {
+      question,
+      options,
+      correctAnswer,
     });
 
-    setAttempts((prev) => [
-      ...prev,
-      {
-        quizId,
-        answers,
-        score,
-        date: new Date().toLocaleString(),
-        studentId: 1,
-      },
-    ]);
-
-    return score;
+    await refresh();
   };
 
-  const getQuizTitle = (quizId: number) => {
-    return quizzes.find((q) => q.id === quizId)?.title || "Unknown Quiz";
+  const deleteQuiz = async (quizId: number) => {
+    await api.delete(`/quizzes/${quizId}`);
+    await refresh();
+  };
+
+  const updateQuizTitle = async (quizId: number, title: string) => {
+    await api.put(`/quizzes/${quizId}`, { title });
+    await refresh();
   };
 
   return (
@@ -170,14 +111,11 @@ export const QuizProvider = ({ children }: { children: ReactNode }) => {
       value={{
         quizzes,
         attempts,
-        addQuiz,
+        setQuizzes, // ✅ FIX: now TeacherDashboard works
+        refresh,
         addQuestion,
-        submitAttempt,
-        getQuizTitle,
         deleteQuiz,
         updateQuizTitle,
-        updateQuestion,
-        deleteQuestion,
       }}
     >
       {children}
@@ -187,6 +125,6 @@ export const QuizProvider = ({ children }: { children: ReactNode }) => {
 
 export const useQuiz = () => {
   const context = useContext(QuizContext);
-  if (!context) throw new Error("QuizContext not found");
+  if (!context) throw new Error("useQuiz must be used within QuizProvider");
   return context;
 };

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
+const API_URL = "http://localhost:5000";
+
 const Login = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -9,31 +11,39 @@ const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     if (!username || !password) return;
 
-    // ✅ Get stored user from localStorage
-    const storedUser = JSON.parse(localStorage.getItem("user") || "null");
+    try {
+      const res = await fetch(`${API_URL}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
 
-    if (!storedUser) {
-      alert("No user found. Please register first.");
-      return;
-    }
+      const data = await res.json();
 
-    // ✅ Optional: check username match (basic validation)
-    if (storedUser.username !== username) {
-      alert("Username does not match registered user.");
-      return;
-    }
+      if (!res.ok) {
+        alert(data.message || "Login failed");
+        return;
+      }
 
-    // ✅ Log in using stored user (keeps correct role)
-    login(storedUser, "fake-token");
+      // ✅ DEBUG
+      console.log("LOGIN RESPONSE:", data);
 
-    // ✅ Navigate based on REAL role
-    if (storedUser.role === "teacher") {
-      navigate("/teacher");
-    } else {
-      navigate("/student");
+      // ✅ STORE REAL TOKEN
+      login(data.user, data.token);
+      localStorage.setItem("token", data.token);
+
+      // route based on role
+      if (data.user.role === "teacher") {
+        navigate("/teacher");
+      } else {
+        navigate("/student");
+      }
+    } catch (err) {
+      console.error("Login error:", err);
+      alert("Server error during login");
     }
   };
 
